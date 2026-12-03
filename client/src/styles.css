@@ -202,17 +202,17 @@ h2.card-title { font-size: 16px; margin: 0 0 12px; }
 .table { width: 100%; max-width: 100%; table-layout: auto; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
 /* Tables de courriers (contiennent .letter-subject): largeurs fixes pour garder tout à l'écran.
    On exclut la table des arbitres qui utilise aussi .letter-subject mais a 6 colonnes. */
-.table:has(.letter-subject):not(:has(.referee-cell)) { table-layout: fixed; }
-.table:has(.letter-subject):not(:has(.referee-cell)) th:first-child, .table:has(.letter-subject):not(:has(.referee-cell)) td:first-child { width: 14%; }
-.table:has(.letter-subject):not(:has(.referee-cell)) th:nth-child(2), .table:has(.letter-subject):not(:has(.referee-cell)) td:nth-child(2) { width: 27%; }
-.table:has(.letter-subject):not(:has(.referee-cell)) th:nth-child(3), .table:has(.letter-subject):not(:has(.referee-cell)) td:nth-child(3) { width: 15%; }
-.table:has(.letter-subject):not(:has(.referee-cell)) th:nth-child(4), .table:has(.letter-subject):not(:has(.referee-cell)) td:nth-child(4) { width: 16%; }
-.table:has(.letter-subject):not(:has(.referee-cell)) th:nth-child(5), .table:has(.letter-subject):not(:has(.referee-cell)) td:nth-child(5) { width: 12%; }
-.table:has(.letter-subject):not(:has(.referee-cell)) th:nth-child(6), .table:has(.letter-subject):not(:has(.referee-cell)) td:nth-child(6) { width: 9%; }
-.table:has(.letter-subject):not(:has(.referee-cell)) th:nth-child(7), .table:has(.letter-subject):not(:has(.referee-cell)) td:nth-child(7) { width: 7%; }
-.table:has(.letter-subject):not(:has(.referee-cell)) th { white-space: normal; font-size: 10px; padding: 12px 10px; }
-.table:has(.letter-subject):not(:has(.referee-cell)) td { padding: 12px 10px; }
-.table:has(.letter-subject):not(:has(.referee-cell)) td.date-cell { font-size: 12px !important; white-space: nowrap; }
+.table:has(.letter-subject):not(:has(.referee-cell)):not(.archive-table) { table-layout: fixed; }
+.table:has(.letter-subject):not(:has(.referee-cell)):not(.archive-table) th:first-child, .table:has(.letter-subject):not(:has(.referee-cell)):not(.archive-table) td:first-child { width: 14%; }
+.table:has(.letter-subject):not(:has(.referee-cell)):not(.archive-table) th:nth-child(2), .table:has(.letter-subject):not(:has(.referee-cell)):not(.archive-table) td:nth-child(2) { width: 27%; }
+.table:has(.letter-subject):not(:has(.referee-cell)):not(.archive-table) th:nth-child(3), .table:has(.letter-subject):not(:has(.referee-cell)):not(.archive-table) td:nth-child(3) { width: 15%; }
+.table:has(.letter-subject):not(:has(.referee-cell)):not(.archive-table) th:nth-child(4), .table:has(.letter-subject):not(:has(.referee-cell)):not(.archive-table) td:nth-child(4) { width: 16%; }
+.table:has(.letter-subject):not(:has(.referee-cell)):not(.archive-table) th:nth-child(5), .table:has(.letter-subject):not(:has(.referee-cell)):not(.archive-table) td:nth-child(5) { width: 12%; }
+.table:has(.letter-subject):not(:has(.referee-cell)):not(.archive-table) th:nth-child(6), .table:has(.letter-subject):not(:has(.referee-cell)):not(.archive-table) td:nth-child(6) { width: 9%; }
+.table:has(.letter-subject):not(:has(.referee-cell)):not(.archive-table) th:nth-child(7), .table:has(.letter-subject):not(:has(.referee-cell)):not(.archive-table) td:nth-child(7) { width: 7%; }
+.table:has(.letter-subject):not(:has(.referee-cell)):not(.archive-table) th { white-space: normal; font-size: 10px; padding: 12px 10px; }
+.table:has(.letter-subject):not(:has(.referee-cell)):not(.archive-table) td { padding: 12px 10px; }
+.table:has(.letter-subject):not(:has(.referee-cell)):not(.archive-table) td.date-cell { font-size: 12px !important; white-space: nowrap; }
 
 /* Table des arbitres: colonnes bien réparties, texte tronqué proprement (jamais coupé lettre par lettre) */
 .referees-table { table-layout: fixed; }
@@ -1040,9 +1040,15 @@ input[type='date']:hover, input[type='datetime-local']:hover, input[type='time']
 .archive-list-card { overflow: hidden; }
 .archive-list-card > .archive-list-heading,
 .archive-list-card > .filters { margin-left: 2px; margin-right: 2px; }
-.archive-table { min-width: 850px; }
-.archive-table th { padding: 14px 16px; }
-.archive-table td { height: 64px; padding: 12px 16px; }
+/* Table d'archive : mise en page indépendante, colonnes bien séparées, jamais collées. */
+.archive-table { min-width: 1100px; table-layout: auto; }
+.archive-table th, .archive-table td { vertical-align: top; }
+.archive-table th { padding: 14px 16px; white-space: normal; font-size: 11px; }
+.archive-table td { min-height: 64px; padding: 14px 16px; overflow-wrap: anywhere; }
+.archive-table td.mono { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+.archive-table .letter-subject { -webkit-line-clamp: 3; line-clamp: 3; }
+.archive-table .committee-pill, .archive-table .badge, .archive-table .direction-pill { max-width: 100%; }
+.archive-table td + td { border-left: 1px solid rgba(255,255,255,.04); }
 .letter-subject { color: #30272a; font-size: 14px; font-weight: 650; line-height: 1.35; }
 .letter-subline { margin-top: 4px; color: #87777b; font-size: 12px; }
 .committee-pill, .file-pill { display: inline-flex; align-items: center; max-width: 210px; padding: 6px 9px; overflow: hidden; border: 1px solid rgba(89,68,74,.14); border-radius: 8px; background: rgba(90,67,74,.06); color: #67565b; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
