@@ -86,6 +86,9 @@ export default function Layout() {
           {(isBureauLike || Boolean(user?.commission)) && <NavLink to={user?.commission && !isBureauLike ? `/registres/${encodeURIComponent(user.commission)}` : '/registres'} className={({ isActive }) => 'nav-link' + (isActive ? ' active' : '')}>
             <NavIcon type="registre" /><span className="nav-text">{isBureauLike ? 'Registres' : 'Registre'}</span>
           </NavLink>}
+          {(isBureauLike || Boolean(user?.commission)) && <NavLink to="/archive" className={({ isActive }) => 'nav-link nav-link-sub' + (isActive ? ' active' : '')} title="Archive — courriers des saisons passées">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="4" rx="1" /><path d="M5.5 8v10.5h13V8M10 12h4" /></svg><span className="nav-text">Archive</span>
+          </NavLink>}
           {allowed('users') && <NavLink to="/comptes" className={({ isActive }) => 'nav-link' + (isActive ? ' active' : '')}>
             <NavIcon type="users" /><span className="nav-text">Comptes</span>
           </NavLink>}

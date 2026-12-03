@@ -17,6 +17,7 @@ import Courrier from './pages/Courrier';
 import CourriersRejetes from './pages/CourriersRejetes';
 import ToSend from './pages/ToSend';
 import Registre from './pages/Registre';
+import Archive from './pages/Archive';
 import Gmail from './pages/Gmail';
 import Splash from './components/Splash';
 import Portal from './components/Portal';
@@ -118,6 +119,9 @@ function AppRoutes({ splashDone, department, chooseDepartment }) {
                 <Route path="courrier" element={<ErrorBoundary label="courrier"><Courrier /></ErrorBoundary>} />
                 <Route path="registres" element={<RegistreRoute><ErrorBoundary label="registre"><Registre /></ErrorBoundary></RegistreRoute>} />
                 <Route path="registres/:committeeId" element={<RegistreRoute><ErrorBoundary label="registre"><Registre /></ErrorBoundary></RegistreRoute>} />
+                {/* Archive sous Registres : courriers des saisons passées */}
+                <Route path="archive" element={<RegistreRoute><ErrorBoundary label="archive"><Archive /></ErrorBoundary></RegistreRoute>} />
+                <Route path="archive/comites/:committeeId" element={<RegistreRoute><ErrorBoundary label="archive"><Archive /></ErrorBoundary></RegistreRoute>} />
                 <Route path="gmail" element={<AdminOnly><ErrorBoundary label="gmail"><Gmail /></ErrorBoundary></AdminOnly>} />
                 <Route path="lettres" element={<Navigate to="/courrier" replace />} />
                 <Route path="lettres/nouveau" element={<Navigate to="/?newLetter=1" replace />} />

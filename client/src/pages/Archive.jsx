@@ -9,6 +9,16 @@ import Select from '../components/Select';
 import DatePicker from '../components/DatePicker';
 import PriorityPills from '../components/PriorityPills';
 
+// Saison (1er sept → 31 août) d'une date ISO. Renvoie "AAAA-AAAA" ou null.
+const seasonOf = (date) => {
+  if (!date) return null;
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return null;
+  const start = d.getMonth() >= 8 ? d.getFullYear() : d.getFullYear() - 1;
+  return `${start}-${start + 1}`;
+};
+const letterSeason = (l) => seasonOf(l.dateEmission || l.dateReception || l.createdAt);
+
 export default function Archive() {
   const { t } = useLanguage();
   const { user } = useAuth();
@@ -23,14 +33,14 @@ export default function Archive() {
   const [total, setTotal] = useState(0);
   const [committees, setCommittees] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filters, setFilters] = useState({ q: '', direction: '', statut: '', priorite: '', bucket: '', from: '', to: '', expediteur: '', commission: '', comiteVu: '', transfert: '' });
+  const [filters, setFilters] = useState({ q: '', direction: '', statut: '', priorite: '', bucket: '', from: '', to: '', expediteur: '', commission: '', comiteVu: '', transfert: '', saison: '' });
   const [transferQueue, setTransferQueue] = useState([]);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    setFilters({ q: params.get('q') || '', direction: params.get('direction') || '', statut: params.get('statut') || '', priorite: params.get('priorite') || '', bucket: params.get('bucket') || '', from: params.get('from') || '', to: params.get('to') || '', expediteur: params.get('expediteur') || '', commission: params.get('commission') || '', comiteVu: params.get('comiteVu') || '', transfert: params.get('transfert') || '' });
+    setFilters({ q: params.get('q') || '', direction: params.get('direction') || '', statut: params.get('statut') || '', priorite: params.get('priorite') || '', bucket: params.get('bucket') || '', from: params.get('from') || '', to: params.get('to') || '', expediteur: params.get('expediteur') || '', commission: params.get('commission') || '', comiteVu: params.get('comiteVu') || '', transfert: params.get('transfert') || '', saison: params.get('saison') || '' });
   }, [location.search]);
 
   useEffect(() => { api.committees().then((d) => setCommittees(d.items || [])).catch(() => {}); }, []);
@@ -126,6 +136,12 @@ export default function Archive() {
   };
 
   const committeeName = (id) => committees.find((c) => c.id === id)?.nom || 'Sans comité';
+  // Saisons disponibles (dérivées des dates), triées de la plus récente.
+  const saisons = useMemo(() => {
+    const set = new Set();
+    (allItems.length ? allItems : items).forEach((l) => { const s = letterSeason(l); if (s) set.add(s); });
+    return [...set].sort((a, b) => b.localeCompare(a));
+  }, [allItems, items]);
 
   useEffect(() => {
     let cancelled = false;
@@ -152,6 +168,8 @@ export default function Archive() {
         if (filters.transfert === 'all') {
           matched = matched.filter((l) => (l.commissionHisto || []).some((h) => h.type === 'transfert'));
         }
+        // Filtre par saison (1er sept → 31 août)
+        if (filters.saison) matched = matched.filter((l) => letterSeason(l) === filters.saison);
         const fifteenDaysAgo = Date.now() - 15 * 24 * 3600 * 1000;
         matched = bucket === 'overdue'
           ? matched.filter((letter) => (letter.statut || 'recu') !== 'archive' && new Date(letter.dateReception || letter.dateEmission || letter.createdAt).getTime() < fifteenDaysAgo)
@@ -175,10 +193,10 @@ export default function Archive() {
     ? { id: 'non-assigne', nom: 'Sans comité' }
     : committees.find((committee) => committee.id === committeeId);
   const set = (key, value) => setFilters((current) => ({ ...current, [key]: value }));
-  const hasFilters = Boolean(filters.q || filters.direction || filters.statut || filters.priorite || filters.bucket || filters.from || filters.to || filters.expediteur || filters.commission || filters.comiteVu || filters.transfert);
+  const hasFilters = Boolean(filters.q || filters.direction || filters.statut || filters.priorite || filters.bucket || filters.from || filters.to || filters.expediteur || filters.commission || filters.comiteVu || filters.transfert || filters.saison);
   const [showMore, setShowMore] = useState(false);
   const advancedCount = [filters.from, filters.to, filters.expediteur, filters.commission].filter(Boolean).length;
-  const resetFilters = () => setFilters({ q: '', direction: '', statut: '', priorite: '', bucket: '', from: '', to: '', expediteur: '', commission: '', comiteVu: '', transfert: '' });
+  const resetFilters = () => setFilters({ q: '', direction: '', statut: '', priorite: '', bucket: '', from: '', to: '', expediteur: '', commission: '', comiteVu: '', transfert: '', saison: '' });
   const listTitle = filters.bucket === 'overdue' ? 'Courriers en retard (> 15 j)'
     : filters.bucket === 'pending' ? 'Courriers à traiter'
       : filters.direction === 'entrant' ? 'Courriers entrants'
@@ -316,6 +334,7 @@ export default function Archive() {
             <input aria-label="Rechercher dans l’archive" placeholder={t('letters.searchPlaceholder')} value={filters.q} onChange={(event) => set('q', event.target.value)} />
             <Select ariaLabel="Direction" value={filters.direction} onChange={(v) => set('direction', v)} options={[{ value: '', label: 'Toutes les directions' }, { value: 'entrant', label: 'Entrant' }, { value: 'sortant', label: 'Sortant' }]} />
             <Select ariaLabel="Statut" value={filters.statut} onChange={(v) => set('statut', v)} options={[{ value: '', label: 'Tous les statuts' }, ...['recu', 'en_cours', 'archive'].map((status) => ({ value: status, label: t('status.' + status) }))]} />
+            {saisons.length > 0 && <Select ariaLabel="Saison" value={filters.saison} onChange={(v) => set('saison', v)} options={[{ value: '', label: 'Toutes les saisons' }, ...saisons.map((s) => ({ value: s, label: `Saison ${s}` }))]} />}
             <Select ariaLabel="Importance" value={filters.priorite} onChange={(v) => set('priorite', v)} options={[{ value: '', label: 'Toutes les importances' }, { value: 'normale', label: 'Normale' }, { value: 'urgente', label: 'Urgente' }, { value: 'confidentielle', label: 'Confidentielle' }]} />
             {canSeeTracking && <Select ariaLabel="Lu par le comité" value={filters.comiteVu} onChange={(v) => set('comiteVu', v)} options={[{ value: '', label: 'Tous les statuts de lecture' }, { value: 'true', label: 'Déjà ouvert par le comité' }, { value: 'false', label: 'Pas encore ouvert (rappel)' }]} />}
             {canSeeTracking && <Select ariaLabel="Transferts" value={filters.transfert} onChange={(v) => set('transfert', v)} options={[{ value: '', label: 'Tous les transferts' }, { value: 'received', label: 'Transferts reçus' }, { value: 'sent', label: 'Transferts envoyés' }, { value: 'all', label: 'Tous les transferts (tous comités)' }]} />}
