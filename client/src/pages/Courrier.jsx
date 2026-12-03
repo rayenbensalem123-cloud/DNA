@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTableKeyboardNav } from '../utils/useTableKeyboardNav';
-import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { useLanguage } from '../i18n';
@@ -12,7 +11,6 @@ import LetterCreateModal from '../components/LetterCreateModal';
 export default function Courrier() {
   const { user } = useAuth();
   const { t } = useLanguage();
-  const navigate = useNavigate();
   const role = user?.role || 'agent';
   const isBureau = role === 'admin' || role === 'supervisor' || role === 'daf';
   const canCreate = isBureau || Boolean(user?.permissions?.create);
@@ -181,12 +179,6 @@ export default function Courrier() {
           {canCreate && <button type="button" className="btn btn-primary btn-add" style={{ gap: 6 }} onClick={() => setShowCreate(true)}>
             <span className="plus" aria-hidden="true">+</span><span className="btn-label">Ajouter un courrier</span>
           </button>}
-          <label className="btn btn-secondary" title="Sélectionner un ou plusieurs scans à valider" style={{ cursor: busy ? 'default' : 'pointer' }}>
-            {busy ? 'Téléversement...' : 'Courrier'}
-            <input type="file" accept=".pdf,.jpg,.jpeg,.png" multiple style={{ display: 'none' }} disabled={busy}
-              onChange={(e) => { const f = Array.from(e.target.files || []); e.target.value = ''; if (f.length === 1) handleSingleFile(f[0]); else if (f.length > 1) handleFiles(f); }} />
-          </label>
-          {isBureau && <button className="btn btn-secondary" onClick={() => navigate('/courriers-rejetes')}>Courriers rejetés</button>}
         </div>
       </div>
 
