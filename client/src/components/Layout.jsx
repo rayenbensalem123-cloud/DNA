@@ -50,7 +50,12 @@ export default function Layout() {
   }, []);
   useEffect(() => {
     if (!user) return;
-    const load = () => api.courrierNotifications().then((d) => setRejectionUnread((d.items || []).filter((n) => !n.read).length)).catch(() => {});
+    // Badge « Courriers à valider » = nombre réel de courriers en attente
+    // (a_valider + daf_valide), pas les notifications de rejet/retard.
+    const load = () => Promise.all([
+      api.listCourriers('a_valider').catch(() => ({ items: [] })),
+      api.listCourriers('daf_valide').catch(() => ({ items: [] })),
+    ]).then(([a, b]) => setRejectionUnread((a.items || []).length + (b.items || []).length)).catch(() => {});
     const loadGmail = () => { if (isBureauLike) api.gmailUnread().then((s) => (s.configured ? api.gmailMessages().then((d) => setGmailUnread(d.unread || 0)) : setGmailUnread(0))).catch(() => {}); };
     load(); loadGmail();
     const timer = setInterval(() => { load(); loadGmail(); }, 30000);
@@ -76,7 +81,7 @@ export default function Layout() {
             <NavIcon type="dashboard" /><span className="nav-text">{t('nav.dashboard')}</span>
           </NavLink>
           {allowed('courriers') && <NavLink to="/courrier" className={({ isActive }) => 'nav-link' + (isActive ? ' active' : '')}>
-            <NavIcon type="inbox" /><span className="nav-text">Courriers à valider{rejectionUnread > 0 && <span className="nav-badge" aria-label={`${rejectionUnread} non lu(s)`}>{rejectionUnread}</span>}</span>
+            <NavIcon type="inbox" /><span className="nav-text">Courriers à valider{rejectionUnread > 0 && <span className="nav-badge" aria-label={`${rejectionUnread} à valider`}>{rejectionUnread}</span>}</span>
           </NavLink>}
           {(isBureauLike || Boolean(user?.commission)) && <NavLink to={user?.commission && !isBureauLike ? `/registres/${encodeURIComponent(user.commission)}` : '/registres'} className={({ isActive }) => 'nav-link' + (isActive ? ' active' : '')}>
             <NavIcon type="registre" /><span className="nav-text">{isBureauLike ? 'Registres' : 'Registre'}</span>
