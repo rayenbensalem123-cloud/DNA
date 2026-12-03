@@ -164,12 +164,20 @@ export default function LetterDetail() {
     setBusy(true);
     setError('');
     try {
-      const changed = (committee || null) !== (letter.commission || null);
-      const nextStatut = changed ? (committee ? 'en_cours' : 'recu') : letter.statut;
-      const d = await api.updateLetter(letter.id, { commission: committee || null, statut: nextStatut });
+      // Comité = nom uniquement : attribuer un comité ne change pas le statut
+      // ni la responsabilité (responsable = employé assigné).
+      const d = await api.updateLetter(letter.id, { commission: committee || null });
       setLetter(d.item);
       setNotice(d.pendingApproval ? (d.message || 'Transfert soumis — en attente d’approbation du bureau d’ordre') : '');
     } catch (e) { setError(e.message || 'Erreur'); }
+    setBusy(false);
+  };
+
+  const assignEmployee = async (id) => {
+    if (!letter) return;
+    setBusy(true); setError('');
+    try { const d = await api.updateLetter(letter.id, { assignedTo: id || null }); setLetter(d.item); }
+    catch (e) { setError(e.message || 'Erreur'); }
     setBusy(false);
   };
 
@@ -276,10 +284,10 @@ export default function LetterDetail() {
         {info('detail.statut', (
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span className={'badge statut-' + letter.statut}>
-              {letter.statut === 'archive' ? '✓ Clôturé (Archivé)' : letter.statut === 'en_cours' ? 'En traitement' : !letter.commission ? 'À affecter' : t('status.' + (letter.statut || 'recu'))}
+              {letter.statut === 'archive' ? '✓ Clôturé (Archivé)' : letter.statut === 'en_cours' ? 'En traitement' : !letter.assignedTo ? 'À affecter' : t('status.' + (letter.statut || 'recu'))}
             </span>
-            {!letter.commission && letter.statut !== 'archive' && (
-              <span className="badge" style={{ background: '#e0f2fe', color: '#0369a1' }}>Sans comité assigné</span>
+            {!letter.assignedTo && letter.statut !== 'archive' && (
+              <span className="badge" style={{ background: '#e0f2fe', color: '#0369a1' }}>Sans responsable</span>
             )}
             {(letter.transferred || (letter.commissionHisto || []).some((h) => h.type === 'transfert')) && (
               <span className="badge badge-transfert">{t('badge.transferred')}</span>
@@ -288,7 +296,16 @@ export default function LetterDetail() {
         ))}
         {info('detail.priorite', <PriorityPills value={letter.priorite} />)}
         {info('detail.commission', letter.commission ? committeeName(letter.commission) : '—')}
-        {letter.assignedTo && info('detail.assigne', users.find((u) => u.id === letter.assignedTo)?.name || letter.assignedTo)}
+        {/* Responsable = employé assigné : le plus important. */}
+        {info('Responsable', (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <strong>{users.find((u) => u.id === letter.assignedTo)?.name || (letter.assignedTo ? String(letter.assignedTo) : '—')}</strong>
+            {!isReadOnly && (
+              <Select ariaLabel="Responsable" value={letter.assignedTo || ''} onChange={assignEmployee} disabled={busy}
+                options={[{ value: '', label: '— Choisir un responsable —' }, ...users.map((u) => ({ value: u.id, label: (u.name || u.username) + (u.role ? ` · ${u.role}` : '') }))]} />
+            )}
+          </span>
+        ))}
         {info('detail.expediteur', [letter.expediteur?.nom, letter.expediteur?.fonction, letter.expediteur?.service].filter(Boolean).join(' — ') || '—')}
         {info('detail.destinataire', [letter.destinataire?.nom, letter.destinataire?.fonction, letter.destinataire?.service].filter(Boolean).join(' — ') || '—')}
         {info('detail.dateEmission', fmtDate(letter.dateEmission))}
