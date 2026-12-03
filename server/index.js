@@ -769,22 +769,7 @@ async function route(req, res) {
     if (migrated) await saveDB(db);
     const byDate = (a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')) || String(a.time || '').localeCompare(String(b.time || '')) || String(a.createdAt).localeCompare(String(b.createdAt));
 
-    if (pathname === '/api/matches/summary' && method === 'GET') {
-      const leagues = Object.entries(MATCH_LEAGUES).map(([id, nom]) => {
-        const list = db.matches.filter((m) => m.league === id);
-        const weeks = [...new Set(list.map((m) => m.gameweek))].sort((a, b) => a - b);
-        return { id, nom, matches: list.length, gameweeks: weeks };
-      });
-      return send(res, 200, { leagues });
-    }
-    if (pathname === '/api/matches' && method === 'GET') {
-      const league = url.searchParams.get('league') || '';
-      const gw = parseInt(url.searchParams.get('gameweek') || '', 10);
-      const items = db.matches.filter((m) => (!league || m.league === league) && (!gw || m.gameweek === gw)).sort(byDate);
-      return send(res, 200, { items });
-    }
-
-    // Normalise et valide un match (création et modification).
+    // Normalise et valide un match (création, modification et import).
     const clean = (body) => {
       const league = String(body.league || '');
       if (!MATCH_LEAGUES[league]) return { error: 'Championnat invalide' };
@@ -815,6 +800,56 @@ async function route(req, res) {
       if (new Set(names).size !== names.length) return { error: 'Le même arbitre est désigné deux fois dans ce match' };
       return { value: { league, gameweek, home, away, date, time, venue, field, var: varTeam } };
     };
+
+    // Import d'un calendrier de saison complet (plusieurs journées d'un coup).
+    if (pathname === '/api/matches/import' && method === 'POST') {
+      if (denyReadOnly(user, res)) return;
+      const body = await readBody(req);
+      const league = String(body.league || '');
+      if (!MATCH_LEAGUES[league]) return send(res, 400, { error: 'Championnat invalide' });
+      const rows = Array.isArray(body.rows) ? body.rows : [];
+      if (!rows.length) return send(res, 400, { error: 'Aucune ligne à importer' });
+      if (rows.length > 1000) return send(res, 413, { error: 'Maximum 1000 matchs par import' });
+      const key = (m) => `${m.league}|${m.gameweek}|${String(m.home).toLowerCase()}|${String(m.away).toLowerCase()}`;
+      const seen = new Set(db.matches.map(key));
+      const created = [], skipped = [], errors = [];
+      for (let i = 0; i < rows.length; i++) {
+        const r = clean({ ...(rows[i] || {}), league });
+        if (r.error) { errors.push(`Ligne ${i + 1} : ${r.error}`); continue; }
+        const k = key(r.value);
+        if (seen.has(k)) { skipped.push(`Ligne ${i + 1} : ${r.value.home} - ${r.value.away} (J${r.value.gameweek}) déjà présent`); continue; }
+        seen.add(k);
+        const match = {
+          id: 'm' + Date.now().toString(36) + crypto.randomBytes(4).toString('hex'),
+          ...r.value,
+          fees: { ...(db.bareme?.[league] || {}) },
+          createdAt: new Date().toISOString(),
+          createdBy: user.id,
+        };
+        db.matches.push(match);
+        created.push(match);
+      }
+      if (created.length) {
+        logActivity(db, user, 'match.import', MATCH_LEAGUES[league], { count: created.length, league, by: user.name });
+        await saveDB(db);
+      }
+      return send(res, 200, { created: created.length, skipped, errors, items: created });
+    }
+
+    if (pathname === '/api/matches/summary' && method === 'GET') {
+      const leagues = Object.entries(MATCH_LEAGUES).map(([id, nom]) => {
+        const list = db.matches.filter((m) => m.league === id);
+        const weeks = [...new Set(list.map((m) => m.gameweek))].sort((a, b) => a - b);
+        return { id, nom, matches: list.length, gameweeks: weeks };
+      });
+      return send(res, 200, { leagues });
+    }
+    if (pathname === '/api/matches' && method === 'GET') {
+      const league = url.searchParams.get('league') || '';
+      const gw = parseInt(url.searchParams.get('gameweek') || '', 10);
+      const items = db.matches.filter((m) => (!league || m.league === league) && (!gw || m.gameweek === gw)).sort(byDate);
+      return send(res, 200, { items });
+    }
 
     if (method === 'POST' && pathname === '/api/matches') {
       if (denyReadOnly(user, res)) return;

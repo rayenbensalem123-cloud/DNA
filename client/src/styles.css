@@ -1840,6 +1840,23 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #ffd3d8; outline-
 .fx-btn:disabled { opacity: .5; cursor: default; }
 .fx-btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; padding: 8px 18px; }
 .fx-btn.primary:hover { opacity: .9; background: var(--primary); }
+/* groupes d'export Journée / Saison */
+.fx-export-set { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px; border: 1px solid #e2e5ee; border-radius: 12px; background: #fff; }
+.fx-export-label { font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #8a90a0; padding: 0 6px; }
+.fx-export-set .fx-btn { padding: 6px 9px; font-size: 12px; border-radius: 8px; }
+/* import du calendrier de saison */
+.cal-template { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 12px 0; padding: 10px 12px; border: 1px dashed #d8dce6; border-radius: 10px; background: #f8f9fc; font-size: 13px; }
+.cal-preview { max-height: 340px; overflow: auto; margin-top: 10px; border: 1px solid #e2e5ee; border-radius: 10px; }
+.cal-preview table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.cal-preview th, .cal-preview td { padding: 7px 10px; text-align: left; border-bottom: 1px solid #eceef4; white-space: nowrap; }
+.cal-preview thead th { position: sticky; top: 0; background: #f4f6fa; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: #6a7180; }
+.cal-preview tr.cal-bad { background: #fff7f7; }
+.cal-ok { color: #1a7f4b; font-weight: 800; }
+.cal-err { color: #c8102e; font-weight: 700; }
+.cal-details { margin-top: 10px; font-size: 12px; color: #6a7180; }
+.cal-details summary { cursor: pointer; font-weight: 700; }
+.cal-details ul { margin: 6px 0 0; padding-left: 18px; max-height: 120px; overflow: auto; }
+.alert-success { padding: 10px 14px; border-radius: 10px; background: #eaf7f0; color: #1a7f4b; font-weight: 700; font-size: 13px; }
 .fx-grid { margin-top: 24px; display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr) 420px; align-items: start; }
 .fx-list { display: grid; gap: 22px; }
 .fx-day { margin: 0 0 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #6a7180; }

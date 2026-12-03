@@ -217,6 +217,176 @@ function MatchPanel({ match, league, referees, onEdit, onDelete }) {
   );
 }
 
+// ---- Calendrier de saison : import de fichier + export complet par ligue ----
+const CAL_HEADERS = [
+  { key: 'gameweek', label: 'Journée' }, { key: 'date', label: 'Date' }, { key: 'time', label: 'Heure' },
+  { key: 'home', label: 'Domicile' }, { key: 'away', label: 'Extérieur' }, { key: 'venue', label: 'Stade' },
+  ...FIELD_ROLES.map((r, i) => ({ key: 'f' + i, label: r })), ...VAR_ROLES.map((r, i) => ({ key: 'v' + i, label: r })),
+];
+const CAL_ALIASES = {
+  gameweek: ['journee', 'gameweek', 'gw', 'week', 'round', 'tour', 'j'],
+  date: ['date'],
+  time: ['heure', 'time', 'horaire'],
+  home: ['domicile', 'home', 'equipe1', 'equipea', 'hote', 'equipedomicile'],
+  away: ['exterieur', 'away', 'equipe2', 'equipeb', 'visiteur', 'equipeexterieure'],
+  venue: ['stade', 'venue', 'lieu', 'stadium'],
+};
+const ROLE_KEYS = [...FIELD_ROLES.map((r, i) => ['f' + i, r]), ...VAR_ROLES.map((r, i) => ['v' + i, r])];
+const ROLE_ALIASES = { f0: ['arbitrecentral', 'ac', 'arbitre'], f1: ['assistant1', 'a1'], f2: ['assistant2', 'a2'], f3: ['4earbitre', '4e', 'quatriemearbitre'], v0: ['var'], v1: ['avar1'], v2: ['avar2'], v3: ['avar3'] };
+const calNorm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+const calPad = (n) => String(n).padStart(2, '0');
+const calDate = (v) => {
+  const s = String(v || '').trim(); if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+  if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${calPad(m[2])}-${calPad(m[1])}`; }
+  if (/^\d{5}(\.\d+)?$/.test(s)) { const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(s)) * 86400000); return `${d.getUTCFullYear()}-${calPad(d.getUTCMonth() + 1)}-${calPad(d.getUTCDate())}`; }
+  return s;
+};
+const calTime = (v) => {
+  const s = String(v || '').trim(); if (!s) return '';
+  const m = s.match(/^(\d{1,2})[:hH](\d{2})(?::\d{2})?$/);
+  if (m) return `${calPad(m[1])}:${m[2]}`;
+  if (/^\d*\.?\d+$/.test(s) && Number(s) < 1) { const n = Math.round(Number(s) * 1440); return `${calPad(Math.floor(n / 60))}:${calPad(n % 60)}`; }
+  return s;
+};
+const calMapHeader = (header) => {
+  const idx = {};
+  header.forEach((h, i) => {
+    const n = calNorm(h); if (!n) return;
+    for (const [key, aliases] of Object.entries(CAL_ALIASES)) if (aliases.includes(n)) { idx[key] = i; return; }
+    for (const [key, role] of ROLE_KEYS) if (calNorm(role) === n || (ROLE_ALIASES[key] || []).includes(n)) { idx[key] = i; return; }
+  });
+  return idx;
+};
+const calRowFromArray = (arr, idx) => {
+  const get = (k) => (idx[k] >= 0 ? String(arr[idx[k]] ?? '').trim() : '');
+  const r = {
+    gameweek: get('gameweek'), date: calDate(get('date')), time: calTime(get('time')),
+    home: get('home'), away: get('away'), venue: get('venue'),
+  };
+  ROLE_KEYS.forEach(([k]) => { r[k] = get(k); });
+  return r;
+};
+const calValidate = (r) => {
+  const e = [];
+  const w = parseInt(r.gameweek, 10);
+  if (!(w >= 1 && w <= 60)) e.push('journée');
+  if (!r.home || !r.away) e.push('équipes');
+  if (r.home && r.away && calNorm(r.home) === calNorm(r.away)) e.push('mêmes équipes');
+  if (r.date && !/^\d{4}-\d{2}-\d{2}$/.test(r.date)) e.push('date');
+  if (r.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time)) e.push('heure');
+  return e;
+};
+const calSlots = (r, prefix) => ROLE_KEYS.filter(([k]) => k.startsWith(prefix)).map(([k]) => ({ nom: r[k] || '' }));
+
+function CalendarImportModal({ league, onClose, onImported }) {
+  const [rows, setRows] = useState([]);
+  const [fileName, setFileName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState(null);
+
+  const readFile = async (file) => {
+    if (!file) return;
+    setReading(true); setError(''); setResult(null); setRows([]); setFileName(file.name);
+    const ext = file.name.split('.').pop()?.toLowerCase();
+    try {
+      if (ext === 'csv' || ext === 'xlsx' || ext === 'xls') {
+        const XLSX = await import('xlsx');
+        // CSV lu comme chaîne UTF-8 (préserve les accents) ; Excel en binaire.
+        const wb = ext === 'csv' ? XLSX.read(await file.text(), { type: 'string' }) : XLSX.read(await file.arrayBuffer(), { type: 'array' });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const data = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false, header: 1 });
+        const idx = calMapHeader(data[0] || []);
+        const parsed = (data.length > 1 ? data.slice(1) : data).filter((a) => Array.isArray(a) && a.some((x) => String(x ?? '').trim())).map((a) => calRowFromArray(a, idx));
+        setRows(parsed);
+        if (!parsed.length) setError('Aucune ligne de match détectée.');
+      } else if (ext === 'pdf') {
+        const pdfjs = await import('pdfjs-dist');
+        const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+        pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+        const doc = await (await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), disableFontFace: true, isEvalSupported: false })).promise;
+        let raw = '';
+        for (let p = 1; p <= Math.min(doc.numPages, 30); p++) {
+          const page = await doc.getPage(p); const c = await page.getTextContent(); const lines = {};
+          for (const it of c.items) { if (!it.str) continue; const y = it.transform ? it.transform[5] : 0; (lines[y] = lines[y] || []).push(it.str); }
+          raw += Object.keys(lines).sort((a, b) => b - a).map((y) => lines[y].join(' ')).join('\n') + '\n';
+          page.cleanup();
+        }
+        await doc.destroy();
+        const parsed = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => l.split(/[|;\t]+/).map((x) => x.trim())).filter((a) => a.length >= 4).map((a) => calRowFromArray(a, { gameweek: 0, date: 1, time: 2, home: 3, away: 4, venue: 5, f0: 6, f1: 7, f2: 8, f3: 9, v0: 10, v1: 11, v2: 12, v3: 13 }));
+        setRows(parsed);
+        if (!parsed.length) setError('Aucun match détecté dans le PDF.');
+      } else setError('Format non pris en charge : utilisez CSV, Excel (.xlsx/.xls) ou PDF.');
+    } catch (e) { setError('Lecture du fichier impossible : ' + e.message); }
+    finally { setReading(false); }
+  };
+  const template = async (kind) => {
+    const sample = [
+      { gameweek: 1, date: '2026-08-15', time: '18:00', home: 'Équipe A', away: 'Équipe B', venue: 'Stade Olympique', f0: '', f1: '', f2: '', f3: '', v0: '', v1: '', v2: '', v3: '' },
+      { gameweek: 2, date: '2026-08-22', time: '16:00', home: 'Équipe C', away: 'Équipe D', venue: 'Stade Municipal', f0: '', f1: '', f2: '', f3: '', v0: '', v1: '', v2: '', v3: '' },
+    ];
+    if (kind === 'csv') downloadCsv(`modele-calendrier-${league.id}`, CAL_HEADERS, sample);
+    else await downloadXlsx(`modele-calendrier-${league.id}`, CAL_HEADERS, sample);
+  };
+  const valid = rows.filter((r) => calValidate(r).length === 0).length;
+  const doImport = async () => {
+    const payload = rows.filter((r) => calValidate(r).length === 0).map((r) => ({
+      gameweek: parseInt(r.gameweek, 10), date: r.date, time: r.time, home: r.home, away: r.away, venue: r.venue,
+      field: calSlots(r, 'f'), var: calSlots(r, 'v'),
+    }));
+    if (!payload.length) { setError('Aucune ligne valide à importer.'); return; }
+    setBusy(true); setError(''); setResult(null);
+    try {
+      const d = await api.importMatches(league.id, payload);
+      setResult(d);
+      if (d.created) onImported();
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <section className="modal fin-modal" role="dialog" aria-modal="true">
+        <header className="modal-head"><h2>Importer le calendrier · {league.nom}</h2><button type="button" className="modal-close" onClick={onClose} aria-label="Fermer">×</button></header>
+        <div className="modal-body">
+          <p className="muted small">Importez toutes les journées d’un coup depuis un fichier <b>CSV</b>, <b>Excel</b> ou <b>PDF</b>. Les colonnes reconnues : Journée, Date, Heure, Domicile, Extérieur, Stade, puis les 8 rôles d’arbitres (facultatif).</p>
+          <div className="cal-template">
+            <span>Télécharger un modèle :</span>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => template('csv')}>Modèle CSV</button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => template('xlsx')}>Modèle Excel</button>
+          </div>
+          <label className="field">Fichier du calendrier
+            <input className="input" type="file" accept=".csv,.xlsx,.xls,.pdf" onChange={(e) => readFile(e.target.files?.[0])} />
+          </label>
+          {reading && <p className="muted">Lecture du fichier…</p>}
+          {error && <div className="alert alert-error" role="alert">{error}</div>}
+          {result && <div className="alert alert-success" role="status">{result.created} match(s) importé(s).{result.skipped?.length ? ` ${result.skipped.length} déjà présent(s).` : ''}{result.errors?.length ? ` ${result.errors.length} erreur(s).` : ''}</div>}
+          {!!rows.length && (
+            <>
+              <p className="muted small">{rows.length} ligne(s) détectée(s) · <b>{valid}</b> valide(s) · fichier : {fileName}</p>
+              <div className="cal-preview">
+                <table className="table">
+                  <thead><tr><th>J</th><th>Date</th><th>Heure</th><th>Domicile</th><th>Extérieur</th><th>Stade</th><th>État</th></tr></thead>
+                  <tbody>{rows.slice(0, 60).map((r, i) => {
+                    const errs = calValidate(r);
+                    return <tr key={i} className={errs.length ? 'cal-bad' : ''}><td>{r.gameweek || '—'}</td><td>{r.date || '—'}</td><td>{r.time || '—'}</td><td>{r.home || '—'}</td><td>{r.away || '—'}</td><td>{r.venue || '—'}</td><td>{errs.length ? <span className="cal-err">{errs.join(', ')}</span> : <span className="cal-ok">✓</span>}</td></tr>;
+                  })}</tbody>
+                </table>
+                {rows.length > 60 && <p className="muted small">… et {rows.length - 60} autre(s) ligne(s).</p>}
+              </div>
+              {!!result?.skipped?.length && <details className="cal-details"><summary>{result.skipped.length} ligne(s) ignorée(s)</summary><ul>{result.skipped.slice(0, 20).map((s, i) => <li key={i}>{s}</li>)}</ul></details>}
+              {!!result?.errors?.length && <details className="cal-details"><summary>{result.errors.length} erreur(s)</summary><ul>{result.errors.slice(0, 20).map((s, i) => <li key={i}>{s}</li>)}</ul></details>}
+            </>
+          )}
+        </div>
+        <div className="modal-foot"><button type="button" className="btn btn-secondary" onClick={onClose}>Fermer</button><button type="button" className="btn btn-primary" disabled={!valid || busy} onClick={doImport}>{busy ? 'Import…' : `Importer ${valid} match(s)`}</button></div>
+      </section>
+    </div>
+  );
+}
+
 function LeaguePage({ league, gameweek, onNav }) {
   const { bareme } = useContext(BaremeCtx);
   const [matches, setMatches] = useState([]);
@@ -224,6 +394,7 @@ function LeaguePage({ league, gameweek, onNav }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null); // null | {} (new) | match
+  const [calImportOpen, setCalImportOpen] = useState(false);
   const [confirm, setConfirm] = useState(null);
   const [openId, setOpenId] = useState(null);
   const panelRef = useRef(null);
@@ -267,6 +438,19 @@ function LeaguePage({ league, gameweek, onNav }) {
       else printPdf({ title: `${league.nom} — Journée ${gw}`, subtitle: 'Désignations arbitrales', headers, rows });
     } catch { /* ignore */ }
   };
+  const seasonRows = [...matches].sort((a, b) => (a.gameweek - b.gameweek) || String(a.date || '9999').localeCompare(String(b.date || '9999')) || String(a.time || '').localeCompare(String(b.time || ''))).map((m) => {
+    const o = { gameweek: m.gameweek, date: m.date ? fmtDate(m.date) : '', time: m.time || '', home: m.home, away: m.away, venue: m.venue || '' };
+    FIELD_ROLES.forEach((_, i) => { o['f' + i] = m.field?.[i]?.nom || ''; }); VAR_ROLES.forEach((_, i) => { o['v' + i] = m.var?.[i]?.nom || ''; });
+    return o;
+  });
+  const doSeasonExport = async (kind) => {
+    const name = `${league.id}-saison`;
+    try {
+      if (kind === 'csv') downloadCsv(name, CAL_HEADERS, seasonRows);
+      else if (kind === 'xlsx') await downloadXlsx(name, CAL_HEADERS, seasonRows);
+      else printPdf({ title: `${league.nom} — Calendrier de la saison`, subtitle: `${seasonRows.length} matchs · désignations arbitrales`, headers: CAL_HEADERS, rows: seasonRows });
+    } catch { /* ignore */ }
+  };
 
   return (
     <>
@@ -283,7 +467,9 @@ function LeaguePage({ league, gameweek, onNav }) {
         </div>
         <div className="fx-tools">
           <div className="fx-total"><small>Total journée</small><strong>{money(dayTotal)}</strong></div>
-          {['csv', 'xlsx', 'pdf'].map((k) => <button key={k} type="button" className="fx-btn" onClick={() => doExport(k)} disabled={!list.length}>{k === 'xlsx' ? 'Excel' : k.toUpperCase()}</button>)}
+          <div className="fx-export-set"><span className="fx-export-label">Journée</span>{['csv', 'xlsx', 'pdf'].map((k) => <button key={k} type="button" className="fx-btn" onClick={() => doExport(k)} disabled={!list.length}>{k === 'xlsx' ? 'Excel' : k.toUpperCase()}</button>)}</div>
+          <div className="fx-export-set"><span className="fx-export-label">Saison</span>{['csv', 'xlsx', 'pdf'].map((k) => <button key={k} type="button" className="fx-btn" onClick={() => doSeasonExport(k)} disabled={!matches.length} title={`Exporter toute la saison (${league.nom}) en ${k === 'xlsx' ? 'Excel' : k.toUpperCase()}`}>{k === 'xlsx' ? 'Excel' : k.toUpperCase()}</button>)}</div>
+          <button type="button" className="fx-btn" onClick={() => setCalImportOpen(true)} title="Importer un calendrier complet (toutes les journées)">📅 Calendrier</button>
           <button type="button" className="fx-btn primary" onClick={() => setEditing({})}>+ Ajouter un match</button>
         </div>
       </div>
@@ -325,6 +511,7 @@ function LeaguePage({ league, gameweek, onNav }) {
         </div>
       )}
 
+      {calImportOpen && <CalendarImportModal league={league} onClose={() => setCalImportOpen(false)} onImported={load} />}
       {editing && <MatchModal league={league} gameweek={gw} match={editing.id ? editing : null} referees={referees} teams={teams} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
       {confirm && (
         <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setConfirm(null); }}>

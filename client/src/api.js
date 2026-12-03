@@ -143,6 +143,7 @@ export const api = {
   matchSummary: () => req('/api/matches/summary'),
   listMatches: (league, gameweek) => req(`/api/matches?league=${encodeURIComponent(league)}&gameweek=${encodeURIComponent(gameweek)}`),
   createMatch: (data) => req('/api/matches', { method: 'POST', body: data }),
+  importMatches: (league, rows) => req('/api/matches/import', { method: 'POST', body: { league, rows } }),
   updateMatch: (id, data) => req(`/api/matches/${encodeURIComponent(id)}`, { method: 'PATCH', body: data }),
   deleteMatch: (id) => req(`/api/matches/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   referees: () => req('/api/referees'),
