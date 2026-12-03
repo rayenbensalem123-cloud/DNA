@@ -319,6 +319,9 @@ h2.card-title { font-size: 16px; margin: 0 0 12px; }
 
 /* Badges */
 .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+/* Plusieurs badges dans une cellule « Statut » : empilés proprement, alignés, sans se toucher. */
+.badge-stack { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 5px; width: 100%; }
+.badge-stack .badge { align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .statut-recu { background: #30292c; color: #c5b8bb; }
 .statut-enregistre { background: #491d26; color: #ff9ba7; }
 .statut-en_cours { background: #46341f; color: #f3c176; }
